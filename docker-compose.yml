@@ -1,0 +1,15 @@
+# docker-compose: 一条命令启动/停止/重启知识库服务
+# 使用：docker compose up -d   启动
+#       docker compose logs -f  查看日志
+#       docker compose down     停止
+services:
+  knowledge-base:
+    build: .
+    container_name: kb
+    ports:
+      - "80:3000"            # 宿主机 80 → 容器 3000，直接用 IP 访问
+    volumes:
+      - ./uploads:/app/uploads   # 持久化：SQLite + 向量库 + 上传文件
+    env_file:
+      - .env                   # LLM 配置（API Key 等）
+    restart: unless-stopped    # 异常/开机自动重启

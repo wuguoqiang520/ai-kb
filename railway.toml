@@ -1,0 +1,10 @@
+[deploy]
+startCommand = "node .output/server/index.mjs"
+healthcheckPath = "/"
+healthcheckTimeout = 300
+
+[build]
+builder = "dockerfile"
+
+[[volumes]]
+path = "/app/uploads"
