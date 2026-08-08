@@ -25,6 +25,21 @@ export default defineNuxtConfig({
         driver: 'fs',
         base: './uploads'
       }
+    },
+    // 生产构建时把 .output/public 静态资源合并到 .output/server/chunks/public
+    // 避免 Nitro SSR 模式下找不到 _nuxt/*.js 文件导致 500 错误
+    hooks: {
+      'compiled': async (nitro) => {
+        const fs = await import('node:fs')
+        const path = await import('node:path')
+        const src = path.join(nitro.options.output.publicDir, '_nuxt')
+        const dest = path.join(nitro.options.output.dir, 'chunks', 'public', '_nuxt')
+        if (fs.existsSync(src) && !fs.existsSync(dest)) {
+          fs.mkdirSync(path.dirname(dest), { recursive: true })
+          fs.cpSync(src, dest, { recursive: true })
+          console.log('✅ Nitro: 已复制 _nuxt 静态资源到 chunks/public')
+        }
+      }
     }
   },
   // Vite dev server 配置：允许内网穿透域名访问（localtunnel/cpolar 等）

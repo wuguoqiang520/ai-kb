@@ -1,5 +1,5 @@
 #!/bin/bash
-# 一键部署脚本：在服务器上执行，自动安装 Docker、构建并启动知识库服务
+# 一键部署脚本：在服务器上执行，直接用 Node 22 运行（无需 Docker）
 # 使用：bash deploy.sh
 set -e
 
@@ -7,52 +7,78 @@ echo "=========================================="
 echo "  知识库 Agent 服务 - 一键部署"
 echo "=========================================="
 
-# 1. 检查/安装 Docker
-if ! command -v docker &> /dev/null; then
-  echo "[1/5] 安装 Docker..."
-  curl -fsSL https://get.docker.com | sh
-  systemctl enable --now docker
-  echo "✓ Docker 安装完成"
-else
-  echo "[1/5] ✓ Docker 已安装: $(docker --version)"
-fi
+APP_DIR=$(cd "$(dirname "$0")" && pwd)
+cd "$APP_DIR"
 
-# 2. 检查 docker compose 命令
-COMPOSE_CMD="docker compose"
-if ! $COMPOSE_CMD version &> /dev/null; then
-  COMPOSE_CMD="docker-compose"
+# 1. 检查 Node.js
+if ! command -v node &> /dev/null; then
+  echo "[1/5] ❌ 未检测到 Node.js，请先安装 Node 22"
+  exit 1
 fi
+NODE_VERSION=$(node -v | sed 's/v//' | cut -d. -f1)
+if [ "$NODE_VERSION" -lt 22 ]; then
+  echo "[1/5] ❌ Node.js 版本过低: $(node -v)，需要 Node 22+"
+  exit 1
+fi
+echo "[1/5] ✓ Node.js 版本: $(node -v)"
 
-# 3. 检查 .env 配置
+# 2. 检查 .env
 if [ ! -f .env ]; then
-  echo "[2/5] ⚠️  未找到 .env 文件，从模板创建..."
+  echo "[2/5] ⚠️  未找到 .env，从模板创建..."
   cp .env.example .env
-  echo "⚠️  请编辑 .env 填入 RAG_API_KEY 后重新运行本脚本：nano .env"
+  echo "⚠️  请编辑 .env 填入 RAG_API_KEY 后重新运行: nano .env"
   echo "    然后执行: bash deploy.sh"
   exit 1
 else
   echo "[2/5] ✓ .env 配置已存在"
 fi
 
-# 4. 构建镜像
-echo "[3/5] 构建 Docker 镜像（首次较慢，约 3-5 分钟）..."
-$COMPOSE_CMD build
+# 3. 安装依赖（如果没有 node_modules）
+if [ ! -d node_modules ]; then
+  echo "[3/5] 安装依赖..."
+  npm install
+else
+  echo "[3/5] ✓ 依赖已安装"
+fi
 
-# 5. 启动服务
-echo "[4/5] 启动服务..."
-$COMPOSE_CMD up -d
+# 4. 构建生产版本
+echo "[4/5] 构建生产版本..."
+npm run build
 
-# 6. 状态与访问地址
-echo "[5/5] 服务状态:"
-$COMPOSE_CMD ps
+# 5. 修复 Nitro 静态资源路径（关键！）
+# Nitro SSR 模式下需要把 _nuxt 静态资源复制到 chunks/public/
+if [ -d ".output/public/_nuxt" ]; then
+  mkdir -p .output/server/chunks/public
+  cp -rf .output/public/* .output/server/chunks/public/ 2>/dev/null
+  echo "  ✓ 已复制 _nuxt 静态资源到 chunks/public"
+fi
 
-PUBLIC_IP=$(curl -s --max-time 5 ifconfig.me || echo "你的服务器IP")
+# 6. 启动服务
+echo "[5/5] 启动服务..."
+
+# 停掉旧进程
+pkill -f "node.*index.mjs" 2>/dev/null || true
+sleep 1
+
+mkdir -p uploads
+
+# 读取 .env 中的 API Key
+export $(grep -v '^#' .env | grep -v '^$' | xargs)
+
+HOST=0.0.0.0 PORT=3000 NODE_ENV=production \
+  nohup node .output/server/index.mjs > server.log 2>&1 &
+sleep 3
+
 echo ""
 echo "=========================================="
 echo "  ✅ 部署完成！"
 echo "=========================================="
-echo "  访问地址: http://$PUBLIC_IP"
-echo "  查看日志: $COMPOSE_CMD logs -f"
-echo "  停止服务: $COMPOSE_CMD down"
-echo "  重启服务: $COMPOSE_CMD restart"
+echo "  访问地址: http://$(hostname -I 2>/dev/null | awk '{print $1}' || echo '你的服务器IP'):3000"
+echo "  查看日志: tail -f server.log"
+echo "  进程PID: $(pgrep -f 'node.*index.mjs' || echo '未知')"
+echo "=========================================="
+echo ""
+echo "  ⚠️  如需 80 端口访问，执行:"
+echo "    apt install -y nginx"
+echo "    # 然后配置反向代理到 3000 端口"
 echo "=========================================="
