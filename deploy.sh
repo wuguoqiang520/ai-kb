@@ -53,20 +53,20 @@ if [ -d ".output/public/_nuxt" ]; then
   echo "  ✓ 已复制 _nuxt 静态资源到 chunks/public"
 fi
 
-# 6. 启动服务
+# 6. 启动服务（关键：--experimental-sqlite 激活 Node 22 内置 sqlite）
 echo "[5/5] 启动服务..."
 
 # 停掉旧进程
-pkill -f "node.*index.mjs" 2>/dev/null || true
+pkill -9 -f "node.*index.mjs" 2>/dev/null || true
 sleep 1
 
 mkdir -p uploads
 
-# 读取 .env 中的 API Key
-export $(grep -v '^#' .env | grep -v '^$' | xargs)
-
+# 从 .output 目录启动（Nitro 在此目录下找 public/_nuxt 静态资源）
+cd .output
 HOST=0.0.0.0 PORT=3000 NODE_ENV=production \
-  nohup node .output/server/index.mjs > server.log 2>&1 &
+  nohup node --experimental-sqlite server/index.mjs > ../server.log 2>&1 &
+cd ..
 sleep 3
 
 echo ""
@@ -78,7 +78,18 @@ echo "  查看日志: tail -f server.log"
 echo "  进程PID: $(pgrep -f 'node.*index.mjs' || echo '未知')"
 echo "=========================================="
 echo ""
-echo "  ⚠️  如需 80 端口访问，执行:"
+echo "  💡 配置 80 端口访问（可选）:"
 echo "    apt install -y nginx"
-echo "    # 然后配置反向代理到 3000 端口"
+echo "    cat > /etc/nginx/sites-available/default << 'NGX'"
+echo "    server {"
+echo "        listen 80; root $(pwd)/.output/public;"
+echo "        location / { try_files \$uri \$uri/ @node; }"
+echo "        location @node {"
+echo "            proxy_pass http://127.0.0.1:3000;"
+echo "            proxy_set_header Host \$host;"
+echo "            proxy_read_timeout 300s;"
+echo "        }"
+echo "    }"
+echo "    NGX"
+echo "    nginx -t && systemctl restart nginx"
 echo "=========================================="
