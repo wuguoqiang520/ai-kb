@@ -11,20 +11,21 @@
  */
 import path from 'node:path'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
+import type { DatabaseSync as DatabaseSyncType } from 'node:sqlite'
 import type { FileRecord } from './fileUtils'
 
 /**
  * 安全加载 node:sqlite 模块
+ * 使用 createRequire 同步加载，避免顶层 await 导致 esbuild 构建失败
  * Node 22 中 node:sqlite 仍为实验特性，需要 --experimental-sqlite 启动标志
- * 若未带标志启动，给出明确错误提示
  */
-let DatabaseSync: typeof import('node:sqlite').DatabaseSync
+let DatabaseSync: typeof DatabaseSyncType
 try {
-  // eslint-disable-next-line node/no-missing-import
-  const sqliteModule = await import('node:sqlite')
-  DatabaseSync = sqliteModule.DatabaseSync
+  const _require = createRequire(import.meta.url)
+  DatabaseSync = _require('node:sqlite').DatabaseSync
 } catch (_err: any) {
-  if (_err?.code === 'ERR_UNKNOWN_BUILTIN_MODULE') {
+  if (_err?.code === 'ERR_UNKNOWN_BUILTIN_MODULE' || _err?.code === 'MODULE_NOT_FOUND') {
     throw new Error(
       'node:sqlite 模块未启用！请使用 --experimental-sqlite 标志启动 Node.js：\n' +
       '  node --experimental-sqlite server/index.mjs\n' +
