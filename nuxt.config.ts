@@ -58,7 +58,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     uploadDir: resolveUploadDir(process.env.NUXT_UPLOADDIR || process.env.UPLOAD_DIR || './uploads'),
     rag: {
-      provider: 'tokenrhythm',
+      provider: 'mock',
       endpoint: 'http://localhost:11434',
       model: 'llama2',
       apiKey: ''
