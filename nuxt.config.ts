@@ -50,9 +50,10 @@ export default defineNuxtConfig({
   runtimeConfig: {
     uploadDir: './uploads',
     rag: {
-      provider: 'mock',
-      endpoint: 'http://localhost:11434',
-      model: 'llama2',
+      provider: 'tokenrhythm',
+      endpoint: 'https://tokenrhythm.studio/v1',
+      model: 'deepseek-v4-flash',
+      // apiKey 通过环境变量 NUXT_RAG_APIKEY 在运行时注入
       apiKey: ''
     },
     public: {
