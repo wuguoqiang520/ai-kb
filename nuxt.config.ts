@@ -1,13 +1,5 @@
 // Nuxt 3 项目配置文件
 // 定义服务端运行时配置、应用元信息、构建选项等
-import { fileURLToPath } from 'node:url'
-import path from 'node:path'
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const resolveUploadDir = (p: string | undefined) => {
-  if (!p) return path.resolve(__dirname, './uploads')
-  return path.isAbsolute(p) ? p : path.resolve(__dirname, p)
-}
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-01-01',
@@ -56,7 +48,7 @@ export default defineNuxtConfig({
   // 覆盖格式：NUXT_<KEY_UPPERCASE>，如 NUXT_UPLOADDIR
   // 同时支持 UPLOAD_DIR 环境变量作为兜底（通过 resolveUploadDir 处理）
   runtimeConfig: {
-    uploadDir: resolveUploadDir(process.env.NUXT_UPLOADDIR || process.env.UPLOAD_DIR || './uploads'),
+    uploadDir: './uploads',
     rag: {
       provider: 'mock',
       endpoint: 'http://localhost:11434',
