@@ -4,21 +4,21 @@
     <div class="status-section">
       <div class="status-card">
         <div class="stat-item">
-          <span class="stat-icon">📚</span>
+          <span class="stat-icon"><AppIcon name="book" :size="24" /></span>
           <div class="stat-info">
             <span class="stat-value">{{ status?.stats?.totalDocs || 0 }}</span>
             <span class="stat-label">已索引文档</span>
           </div>
         </div>
         <div class="stat-item">
-          <span class="stat-icon">📄</span>
+          <span class="stat-icon"><AppIcon name="file" :size="24" /></span>
           <div class="stat-info">
             <span class="stat-value">{{ status?.stats?.totalChunks || 0 }}</span>
             <span class="stat-label">文本块数量</span>
           </div>
         </div>
         <div class="stat-item">
-          <span class="stat-icon">🤖</span>
+          <span class="stat-icon"><AppIcon name="robot" :size="24" /></span>
           <div class="stat-info">
             <span class="stat-value">{{ llmStatus }}</span>
             <span class="stat-label">AI 状态</span>
@@ -29,7 +29,7 @@
 
     <div class="index-section" v-if="availableFiles.length > 0">
       <div class="section-header">
-        <h3>📥 建立索引</h3>
+        <h3><AppIcon name="index" :size="18" /> 建立索引</h3>
         <span class="section-desc">选择文件添加到 AI 知识库</span>
       </div>
       
@@ -42,7 +42,7 @@
           @click="toggleFile(file.id)"
         >
           <input type="checkbox" :checked="selectedFiles.includes(file.id)" readonly />
-          <span class="file-icon">{{ file.icon }}</span>
+          <span class="file-icon"><AppIcon :name="getFileIconName(file.mimeType)" :size="20" /></span>
           <span class="file-name">{{ file.originalName }}</span>
           <span v-if="isIndexed(file.id)" class="indexed-tag">已索引</span>
         </div>
@@ -62,12 +62,12 @@
 
     <div class="indexed-section" v-if="indexedDocs.length > 0">
       <div class="section-header">
-        <h3>📖 已索引文档</h3>
+        <h3><AppIcon name="book" :size="18" /> 已索引文档</h3>
       </div>
       
       <div class="indexed-list">
         <div v-for="doc in indexedDocs" :key="doc.docId" class="indexed-item">
-          <span class="file-icon">📄</span>
+          <span class="file-icon"><AppIcon name="file" :size="20" /></span>
           <div class="doc-info">
             <span class="doc-name">{{ doc.fileName }}</span>
             <span class="doc-meta">{{ doc.chunksCount }} 个文本块 · {{ formatDate(doc.indexedAt) }}</span>
@@ -80,10 +80,10 @@
     </div>
 
     <div v-if="availableFiles.length === 0 && indexedDocs.length === 0" class="empty-state">
-      <div class="empty-icon">📋</div>
+      <div class="empty-icon"><AppIcon name="fileText" :size="48" /></div>
       <h3>还没有文件</h3>
       <p>先上传一些文件，然后建立 AI 索引</p>
-      <NuxtLink to="/upload" class="btn btn-primary">📤 去上传文件</NuxtLink>
+      <NuxtLink to="/upload" class="btn btn-primary"><AppIcon name="upload" :size="16" /> 去上传文件</NuxtLink>
     </div>
   </div>
 </template>
@@ -92,6 +92,7 @@
 import { computed } from 'vue'
 import type { FileItem } from '~/types/file'
 import type { RAGStatus } from '~/composables/useRAG'
+import { getFileIconName } from '~/composables/useFileIcon'
 
 // 文件列表、RAG 状态、加载状态由父组件传入
 const props = defineProps<{

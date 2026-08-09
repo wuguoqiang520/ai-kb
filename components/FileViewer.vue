@@ -2,10 +2,10 @@
   <!-- 文件预览组件：支持图片、PDF、文本类文件的在线预览，不支持的类型提示下载 -->
   <div v-if="file" class="file-viewer" @click.self="close">
     <div class="viewer-header">
-      <span class="file-icon">{{ file.icon }}</span>
+      <span class="file-icon"><AppIcon :name="getFileIconName(file.mimeType)" :size="20" /></span>
       <span class="file-name">{{ file.originalName }}</span>
       <div class="viewer-actions">
-        <button class="action-btn" @click="downloadFile">⬇️ 下载</button>
+        <button class="action-btn" @click="downloadFile"><AppIcon name="download" :size="16" /> 下载</button>
         <button class="action-btn close-btn" @click="close">✕ 关闭</button>
       </div>
     </div>
@@ -20,7 +20,7 @@
         <pre>{{ textContent }}</pre>
       </div>
       <div v-else class="unsupported-preview">
-        <div class="unsupported-icon">📄</div>
+        <div class="unsupported-icon"><AppIcon name="file" :size="48" /></div>
         <h3>此文件类型不支持在线预览</h3>
         <p>您可以下载后使用相应的软件打开</p>
         <button class="btn btn-primary" @click="downloadFile">下载文件</button>
@@ -32,6 +32,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted } from 'vue'
 import type { FileItem } from '~/types/file'
+import { getFileIconName } from '~/composables/useFileIcon'
 
 // 当前预览的文件对象，为 null 时不显示预览
 const props = defineProps<{

@@ -7,7 +7,7 @@
     </div>
 
     <div v-else-if="files.length === 0" class="empty-state">
-      <div class="empty-icon">📂</div>
+      <div class="empty-icon"><AppIcon name="folder" :size="48" /></div>
       <h3>暂无文件</h3>
       <p>开始上传你的第一个文件到知识库吧</p>
       <NuxtLink to="/upload" class="btn btn-primary">上传文件</NuxtLink>
@@ -21,7 +21,7 @@
         @click="$emit('preview', file)"
       >
         <div class="file-header">
-          <span class="file-icon">{{ file.icon }}</span>
+          <span class="file-icon"><AppIcon :name="getFileIconName(file.mimeType)" :size="20" /></span>
           <div class="file-actions" @click.stop>
             <button
               v-if="isPreviewable(file.mimeType)"
@@ -29,21 +29,21 @@
               title="预览"
               @click="$emit('preview', file)"
             >
-              👁️
+              <AppIcon name="eye" :size="18" />
             </button>
             <button
               class="action-btn download-btn"
               title="下载"
               @click="downloadFile(file.id, file.originalName)"
             >
-              ⬇️
+              <AppIcon name="download" :size="18" />
             </button>
             <button
               class="action-btn delete-btn"
               title="删除"
               @click="confirmDelete(file)"
             >
-              🗑️
+              <AppIcon name="trash" :size="18" />
             </button>
           </div>
         </div>
@@ -72,6 +72,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import type { FileItem } from '~/types/file'
+import { getFileIconName } from '~/composables/useFileIcon'
 
 // 文件列表数据与加载状态
 const props = defineProps<{
@@ -256,8 +257,19 @@ function doDelete() {
   transition: opacity var(--transition);
 }
 
-.file-card:hover .file-actions {
+.file-card:hover .file-actions,
+.file-card:focus-within .file-actions {
   opacity: 1;
+}
+
+/* 触屏设备无 hover，操作按钮始终显示，避免手机上按钮不可见 */
+@media (hover: none) {
+  .file-actions {
+    opacity: 1;
+  }
+  .action-btn {
+    padding: 8px 12px;
+  }
 }
 
 .action-btn {

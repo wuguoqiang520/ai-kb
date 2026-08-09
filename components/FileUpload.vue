@@ -10,7 +10,7 @@
       @drop.prevent="onDrop"
       @click="triggerFileInput"
     >
-      <div class="upload-icon">📤</div>
+      <div class="upload-icon"><AppIcon name="upload" :size="48" /></div>
       <p class="upload-title">点击或拖拽文件到此处上传</p>
       <p class="upload-subtitle">支持上传多个文件，单个文件最大 {{ maxFileSizeDisplay }}</p>
       
@@ -28,7 +28,7 @@
       <h3>待上传文件 ({{ selectedFiles.length }})</h3>
       <ul class="file-list">
         <li v-for="(file, index) in selectedFiles" :key="index" class="file-item">
-          <span class="file-icon">{{ getFileIcon(file.type) }}</span>
+          <span class="file-icon"><AppIcon :name="getFileIcon(file.type)" :size="20" /></span>
           <span class="file-name">{{ file.name }}</span>
           <button class="remove-btn" @click.stop="removeFile(index)">✕</button>
         </li>
@@ -83,19 +83,19 @@ const maxFileSizeDisplay = computed(() => `${maxFileSize.value / 1024 / 1024}MB`
 // 允许上传的文件扩展名白名单
 const acceptedTypes = '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.json,.csv,.png,.jpg,.jpeg,.gif,.svg,.webp,.html,.css,.js,.ts,.py,.java,.zip,.rar'
 
-// 根据 MIME 类型返回对应的 emoji 图标
+// 根据 MIME 类型返回对应的图标 name（配合 AppIcon 组件渲染）
 function getFileIcon(mimeType: string): string {
-  if (mimeType.startsWith('image/')) return '🖼️'
-  if (mimeType.includes('pdf')) return '📄'
-  if (mimeType.includes('word') || mimeType.includes('document')) return '📝'
-  if (mimeType.includes('spreadsheet') || mimeType.includes('excel')) return '📊'
-  if (mimeType.includes('presentation') || mimeType.includes('powerpoint')) return '📑'
-  if (mimeType.includes('text')) return '📋'
-  if (mimeType.includes('zip') || mimeType.includes('compressed')) return '🗜️'
-  if (mimeType.includes('video')) return '🎬'
-  if (mimeType.includes('audio')) return '🎵'
-  if (mimeType.includes('json')) return '📦'
-  return '📎'
+  if (mimeType.startsWith('image/')) return 'image'
+  if (mimeType.includes('pdf')) return 'file'
+  if (mimeType.includes('word') || mimeType.includes('document')) return 'fileTextBasic'
+  if (mimeType.includes('spreadsheet') || mimeType.includes('excel')) return 'table'
+  if (mimeType.includes('presentation') || mimeType.includes('powerpoint')) return 'presentation'
+  if (mimeType.includes('text')) return 'fileText'
+  if (mimeType.includes('zip') || mimeType.includes('compressed')) return 'archive'
+  if (mimeType.includes('video')) return 'video'
+  if (mimeType.includes('audio')) return 'music'
+  if (mimeType.includes('json')) return 'code'
+  return 'paperclip'
 }
 
 // 触发隐藏 input 的点击，打开文件选择对话框

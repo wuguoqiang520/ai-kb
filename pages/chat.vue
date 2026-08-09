@@ -3,7 +3,7 @@
   <div class="chat-page">
     <div class="page-header">
       <div>
-        <h1>🤖 AI Agent 智能助手</h1>
+        <h1><AppIcon name="robot" :size="24" /> AI Agent 智能助手</h1>
         <p class="subtitle">支持自主调用工具：知识库检索、数学计算、时间查询等</p>
       </div>
       <div class="header-actions">
@@ -12,14 +12,14 @@
           class="btn btn-secondary"
           @click="switchView('manage')"
         >
-          ⚙️ 管理知识库
+          <AppIcon name="settings" :size="16" /> 管理知识库
         </button>
         <button 
           v-else 
           class="btn btn-secondary"
           @click="switchView('chat')"
         >
-          💬 开始对话
+          <AppIcon name="message" :size="16" /> 开始对话
         </button>
       </div>
     </div>
@@ -29,14 +29,14 @@
         <div class="chat-container">
           <div class="chat-sidebar" v-if="status && (status.indexedDocs.length > 0 || statusLoading)">
             <div class="sidebar-section">
-              <h4>📖 已索引文档</h4>
+              <h4><AppIcon name="book" :size="16" /> 已索引文档</h4>
               <div v-if="status.indexedDocs.length === 0" class="sidebar-empty">
                 <p>还没有文档被索引</p>
                 <button class="btn-link" @click="switchView('manage')">去管理</button>
               </div>
               <div v-else class="doc-list">
                 <div v-for="doc in status.indexedDocs.slice(0, 5)" :key="doc.docId" class="doc-item">
-                  <span class="doc-icon">📄</span>
+                  <span class="doc-icon"><AppIcon name="file" :size="16" /></span>
                   <span class="doc-name" :title="doc.fileName">{{ doc.fileName }}</span>
                 </div>
                 <div v-if="status.indexedDocs.length > 5" class="more-docs">
@@ -45,7 +45,7 @@
               </div>
             </div>
             <div class="sidebar-section">
-              <h4>🤖 AI 配置</h4>
+              <h4><AppIcon name="robot" :size="16" /> AI 配置</h4>
               <div class="config-info">
                 <div class="config-row">
                   <span>模型提供商</span>
@@ -58,7 +58,7 @@
                 <div class="config-row">
                   <span>状态</span>
                   <strong :class="{ mock: !status.llmConfig.configured }">
-                    {{ status.llmConfig.configured ? '✓ 已配置' : '⚠️ 模拟模式' }}
+                    {{ status.llmConfig.configured ? '✓ 已配置' : '模拟模式' }}
                   </strong>
                 </div>
               </div>
@@ -74,12 +74,16 @@
               :status="status"
               @send="handleSend"
               @clear="clearMessages"
+              @manage="switchView('manage')"
             />
           </div>
         </div>
       </div>
 
       <div v-else class="manage-view">
+        <button class="btn btn-secondary mobile-back-btn" @click="switchView('chat')">
+          <AppIcon name="message" :size="16" /> 返回对话
+        </button>
         <RAGManagement
           :files="files"
           :status="status"
@@ -347,6 +351,20 @@ onMounted(async () => {
   min-height: 500px;
 }
 
+/* 移动端管理视图的"返回对话"按钮：默认隐藏，移动端显示 */
+.mobile-back-btn {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .mobile-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 16px;
+  }
+}
+
 @media (max-width: 900px) {
   .chat-container {
     flex-direction: column;
@@ -358,6 +376,46 @@ onMounted(async () => {
 
   .chat-view {
     height: auto;
+  }
+}
+
+/* 小屏优先保证聊天区：隐藏信息侧边栏，收紧聊天高度 */
+@media (max-width: 640px) {
+  .chat-page {
+    display: flex;
+    flex-direction: column;
+    /* header 56 + main 上 padding 16 + main 下 padding 84（含底部 Tab 区） */
+    height: calc(100vh - 56px - 16px - 84px);
+    overflow: hidden;
+  }
+  .page-content {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .chat-view {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+  .chat-sidebar {
+    display: none;
+  }
+  /* 隐藏页面大标题区，让聊天占满可视高度，更像原生聊天 App */
+  .page-header {
+    flex-shrink: 0;
+    display: none;
+  }
+  .chat-container {
+    gap: 0;
+    height: 100%;
+  }
+  .chat-main {
+    height: 100%;
+  }
+  .chat-main :deep(.chat-panel) {
+    height: 100%;
   }
 }
 </style>

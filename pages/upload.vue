@@ -2,7 +2,7 @@
   <!-- 上传页：包含文件上传组件与最近上传文件列表展示 -->
   <div class="upload-page">
     <div class="page-header">
-      <h1>📤 上传文件</h1>
+      <h1><AppIcon name="upload" :size="24" /> 上传文件</h1>
       <p class="subtitle">将文件上传到你的知识库中</p>
     </div>
 
@@ -22,7 +22,7 @@
       
       <div v-else class="recent-list">
         <div v-for="file in recentFiles" :key="file.id" class="recent-item">
-          <span class="file-icon">{{ file.icon }}</span>
+          <span class="file-icon"><AppIcon :name="getFileIconName(file.mimeType)" :size="20" /></span>
           <div class="file-info">
             <span class="file-name">{{ file.originalName }}</span>
             <span class="file-meta">
@@ -37,6 +37,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, watch } from 'vue'
+import { getFileIconName } from '~/composables/useFileIcon'
 
 // 从 useFiles 组合式函数获取文件列表与拉取方法
 const { files, fetchFiles } = useFiles()

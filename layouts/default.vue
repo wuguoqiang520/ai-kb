@@ -9,21 +9,21 @@
     <header class="app-header">
       <div class="header-content">
         <NuxtLink to="/" class="logo">
-          <span class="logo-icon">📚</span>
+          <span class="logo-icon"><AppIcon name="book" :size="22" /></span>
           <span class="logo-text">吴国强的知识库</span>
         </NuxtLink>
         <div class="header-right">
           <nav class="nav-links">
             <NuxtLink to="/" class="nav-link">首页</NuxtLink>
             <NuxtLink to="/upload" class="nav-link">上传文件</NuxtLink>
-            <NuxtLink to="/chat" class="nav-link">🤖 小强问答</NuxtLink>
+            <NuxtLink to="/chat" class="nav-link"><AppIcon name="robot" :size="16" /> 小强问答</NuxtLink>
           </nav>
           <div class="header-info">
             <span v-if="weatherInfo.loaded && weatherInfo.city" class="info-item info-location" :title="weatherInfo.feelsLike ? `体感 ${weatherInfo.feelsLike}°C` : ''">
-              📍 {{ weatherInfo.city }}
+              <AppIcon name="location" :size="13" /> {{ weatherInfo.city }}
             </span>
             <span v-if="weatherInfo.loaded && weatherInfo.temp" class="info-item info-weather">
-              🌤️ {{ weatherInfo.temp }}°C {{ weatherInfo.desc }}
+              <AppIcon name="thermometer" :size="13" /> {{ weatherInfo.temp }}°C {{ weatherInfo.desc }}
             </span>
             <span class="info-item info-date">{{ formattedDate }}</span>
           </div>
@@ -36,6 +36,22 @@
     <footer class="app-footer">
       <p>&copy; {{ new Date().getFullYear() }} 吴国强的知识库 · 小强问答</p>
     </footer>
+
+    <!-- 移动端底部 Tab 栏：只在窄屏显示，提供类原生 App 的导航 -->
+    <nav class="mobile-tabbar">
+      <NuxtLink to="/" class="tab-item">
+        <AppIcon name="home" :size="22" />
+        <span class="tab-label">首页</span>
+      </NuxtLink>
+      <NuxtLink to="/upload" class="tab-item">
+        <AppIcon name="upload" :size="22" />
+        <span class="tab-label">上传</span>
+      </NuxtLink>
+      <NuxtLink to="/chat" class="tab-item">
+        <AppIcon name="robot" :size="22" />
+        <span class="tab-label">问答</span>
+      </NuxtLink>
+    </nav>
   </div>
 </template>
 
@@ -137,6 +153,25 @@ const { formattedDate, weatherInfo } = useHeaderInfo()
   }
 }
 
+/* 窄屏压缩导航，避免 logo + 链接溢出 */
+@media (max-width: 640px) {
+  .header-content {
+    padding: 0 12px;
+    height: 56px;
+    gap: 12px;
+  }
+  .logo {
+    gap: 6px;
+  }
+  .logo-text {
+    font-size: 0.9375rem;
+  }
+  .nav-link {
+    padding: 6px 10px;
+    font-size: 0.8125rem;
+  }
+}
+
 /* 导航链接 */
 .nav-links {
   display: flex;
@@ -164,6 +199,56 @@ const { formattedDate, weatherInfo } = useHeaderInfo()
   color: var(--color-primary);
 }
 
+/* 移动端底部 Tab 栏（默认隐藏，窄屏显示） */
+.mobile-tabbar {
+  display: none;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 58px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--color-border);
+  z-index: 100;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.tab-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-decoration: none;
+  color: var(--color-text-muted);
+  transition: color var(--transition);
+}
+
+.tab-item:hover {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.tab-icon {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.tab-label {
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+
+.tab-item.router-link-active {
+  color: var(--color-primary);
+}
+
+.tab-item.router-link-active .tab-icon {
+  transform: translateY(-1px);
+}
+
 /* 主内容区 */
 .app-main {
   flex: 1;
@@ -171,6 +256,21 @@ const { formattedDate, weatherInfo } = useHeaderInfo()
   width: 100%;
   margin: 0 auto;
   padding: 32px 24px;
+}
+
+@media (max-width: 640px) {
+  .app-main {
+    padding: 16px 12px 84px; /* 底部留白，避免被固定 Tab 栏遮挡 */
+  }
+  .nav-links {
+    display: none; /* 窄屏隐藏顶部导航链接，改用底部 Tab 栏 */
+  }
+  .mobile-tabbar {
+    display: flex; /* 显示底部 Tab 栏 */
+  }
+  .app-footer {
+    display: none; /* 窄屏隐藏页脚，减少滚动 */
+  }
 }
 
 /* 页脚 */

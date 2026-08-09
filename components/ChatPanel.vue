@@ -3,7 +3,7 @@
   <div class="chat-panel">
     <div class="chat-header">
       <div class="header-info">
-        <span class="header-icon">🤖</span>
+        <span class="header-icon"><AppIcon name="robot" :size="22" /></span>
         <div>
           <h3>AI Agent 助手</h3>
           <p v-if="status?.llmConfig" class="llm-info">
@@ -12,32 +12,34 @@
           </p>
         </div>
       </div>
-      <button v-if="messages.length > 0" class="clear-btn" @click="$emit('clear')">
-        🗑️ 清空对话
-      </button>
+      <div class="header-actions">
+        <button class="manage-btn" @click="$emit('manage')">
+          <AppIcon name="settings" :size="15" /> 管理
+        </button>
+        <button v-if="messages.length > 0" class="clear-btn" @click="$emit('clear')">
+          <AppIcon name="trash" :size="15" /> 清空对话
+        </button>
+      </div>
     </div>
 
     <div class="chat-messages" ref="messagesContainer">
       <div v-if="messages.length === 0" class="welcome-message">
-        <div class="welcome-icon">💬</div>
+        <div class="welcome-icon"><AppIcon name="message" :size="48" /></div>
         <h3>你好！我是 AI Agent 助手</h3>
         <p>我能自主调用工具回答问题：知识库检索、数学计算、时间查询等</p>
-        <div class="quick-actions">
-          <NuxtLink to="/upload" class="action-link">📤 上传文件</NuxtLink>
-        </div>
       </div>
 
       <div v-for="(message, index) in messages" :key="index" class="message" :class="message.role">
         <div class="message-avatar">
-          <span v-if="message.role === 'user'">👤</span>
-          <span v-else>🤖</span>
+          <span v-if="message.role === 'user'"><AppIcon name="user" :size="18" /></span>
+          <span v-else><AppIcon name="robot" :size="18" /></span>
         </div>
         <div class="message-content">
           <!-- Agent 工具调用过程展示 -->
           <div v-if="message.toolCalls && message.toolCalls.length > 0" class="tool-calls">
             <div v-for="(tc, ti) in message.toolCalls" :key="ti" class="tool-call-item" :class="tc.status">
               <div class="tool-call-header">
-                <span class="tool-icon">🔧</span>
+                <span class="tool-icon"><AppIcon name="wrench" :size="14" /></span>
                 <span class="tool-name">{{ toolLabel(tc.name) }}</span>
                 <span class="tool-status">{{ tc.status === 'running' ? '执行中…' : '✓ 完成' }}</span>
               </div>
@@ -50,7 +52,7 @@
           <div v-if="message.content" class="message-text" v-html="formatMessage(message.content)"></div>
 
           <div v-if="message.sources && message.sources.length > 0" class="message-sources">
-            <span class="sources-label">📎 参考来源：</span>
+            <span class="sources-label"><AppIcon name="paperclip" :size="14" /> 参考来源：</span>
             <div v-for="(source, si) in message.sources.slice(0, 3)" :key="si" class="source-item">
               <strong>{{ source.fileName }}</strong>
               <span class="source-score">相关度: {{ (source.score * 100).toFixed(1) }}%</span>
@@ -68,7 +70,7 @@
 
       <div v-if="loading && !streamingActive" class="message assistant">
         <div class="message-avatar">
-          <span>🤖</span>
+          <span><AppIcon name="robot" :size="18" /></span>
         </div>
         <div class="message-content">
           <div class="typing-indicator">
@@ -113,10 +115,11 @@ const props = defineProps<{
   status: RAGStatus | null
 }>()
 
-// 发送问题、清空对话事件
+// 发送问题、清空对话、管理知识库事件
 const emit = defineEmits<{
   (e: 'send', question: string): void
   (e: 'clear'): void
+  (e: 'manage'): void
 }>()
 
 // 输入框文本
@@ -231,10 +234,48 @@ function formatTime(isoString: string): string {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* 管理按钮默认隐藏（桌面端用侧边栏入口），移动端显示 */
+.manage-btn {
+  display: none;
+  background: var(--color-border-light);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: var(--transition);
+  flex-shrink: 0;
+  white-space: nowrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.manage-btn:hover {
+  background: var(--color-border);
+  color: var(--color-text);
+}
+
+@media (max-width: 640px) {
+  .manage-btn {
+    display: inline-flex;
+  }
 }
 
 .header-icon {
   font-size: 1.5rem;
+  flex-shrink: 0;
 }
 
 .chat-header h3 {
@@ -242,12 +283,18 @@ function formatTime(isoString: string): string {
   font-size: 1rem;
   color: var(--color-text);
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .llm-info {
   margin: 2px 0 0;
   font-size: 0.75rem;
   color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mock-badge {
@@ -267,6 +314,11 @@ function formatTime(isoString: string): string {
   font-size: 0.875rem;
   cursor: pointer;
   transition: var(--transition);
+  flex-shrink: 0;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .clear-btn:hover {
@@ -301,32 +353,7 @@ function formatTime(isoString: string): string {
 }
 
 .welcome-message p {
-  margin-bottom: 24px;
-}
-
-.quick-actions {
-  display: flex;
-  justify-content: center;
-  gap: 16px;
-}
-
-.action-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 12px 24px;
-  background: var(--color-primary);
-  color: white;
-  border-radius: var(--radius-sm);
-  text-decoration: none;
-  font-weight: 500;
-  transition: var(--transition);
-}
-
-.action-link:hover {
-  background: var(--color-primary-dark);
-  transform: translateY(-1px);
-  text-decoration: none;
+  margin-bottom: 0;
 }
 
 .message {
