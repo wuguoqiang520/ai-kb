@@ -12,6 +12,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
 
 /**
@@ -192,12 +193,13 @@ async function extractPdfText(filePath: string): Promise<string> {
     const pdfjs = _require('pdfjs-dist/legacy/build/pdf.mjs')
 
     // 显式配置 worker：使用同目录下的 worker 入口，避免 Nitro 打包后 worker 文件路径解析失败
+    // 注意：workerSrc 必须是 file:// 协议的 URL，Windows 下裸路径（c:\...）无法被 ESM loader 加载
     try {
       const workerPath = _require.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs')
       if (pdfjs.GlobalWorkerOptions) {
-        pdfjs.GlobalWorkerOptions.workerSrc = workerPath
+        pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(workerPath).href
       }
-      console.log(`[DEBUG-TEXT] PDF worker configured: ${workerPath}`)
+      console.log(`[DEBUG-TEXT] PDF worker configured: ${pdfjs.GlobalWorkerOptions.workerSrc}`)
     } catch (workerErr: any) {
       console.warn(`[DEBUG-TEXT] PDF worker resolve failed (ignoring): ${workerErr?.message}`)
     }
