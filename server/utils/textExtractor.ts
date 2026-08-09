@@ -189,8 +189,9 @@ async function extractPdfText(filePath: string): Promise<string> {
     // 使用 createRequire 从当前模块位置解析依赖，避免 Nitro 构建后 import.meta.url 为 undefined 时路径错乱
     const _require = createRequire(import.meta.url || `file://${process.cwd()}/textExtractor.js`)
 
-    // 同步加载 pdfjs legacy 构建（支持 Node 环境 + CID 字体等）
-    const pdfjs = _require('pdfjs-dist/legacy/build/pdf.mjs')
+    // pdfjs-dist 新版为 ESM（.mjs），无法 require，必须用动态 import() 加载 file:// URL
+    const pdfjsPath = _require.resolve('pdfjs-dist/legacy/build/pdf.mjs')
+    const pdfjs = await import(pathToFileURL(pdfjsPath).href)
 
     // 显式配置 worker：使用同目录下的 worker 入口，避免 Nitro 打包后 worker 文件路径解析失败
     // 注意：workerSrc 必须是 file:// 协议的 URL，Windows 下裸路径（c:\...）无法被 ESM loader 加载
