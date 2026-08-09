@@ -22,7 +22,8 @@ import type { FileRecord } from './fileUtils'
  */
 let DatabaseSync: typeof DatabaseSyncType
 try {
-  const _require = createRequire(import.meta.url)
+  // 构建后 import.meta.url 可能为 undefined，加 fallback
+  const _require = createRequire(import.meta.url || `file://${process.cwd()}/database.js`)
   DatabaseSync = _require('node:sqlite').DatabaseSync
 } catch (_err: any) {
   if (_err?.code === 'ERR_UNKNOWN_BUILTIN_MODULE' || _err?.code === 'MODULE_NOT_FOUND') {
