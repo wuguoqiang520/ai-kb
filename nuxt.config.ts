@@ -16,6 +16,12 @@ export default defineNuxtConfig({
     strict: true
   },
   nitro: {
+    // esbuild 无法打包 node:sqlite 实验性内置模块，标记为外部依赖
+    esbuild: {
+      options: {
+        external: ['node:sqlite']
+      }
+    },
     storage: {
       fs: {
         driver: 'fs',
