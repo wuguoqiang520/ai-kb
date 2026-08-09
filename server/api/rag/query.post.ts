@@ -29,13 +29,19 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  // LLM 配置：优先 runtimeConfig，其次环境变量兜底（兼容 .env 的 RAG_* 命名与 NUXT_RAG_APIKEY）
+  const llmProvider = config.rag?.provider || process.env.RAG_PROVIDER
+  const llmEndpoint = config.rag?.endpoint || process.env.RAG_ENDPOINT
+  const llmModel = config.rag?.model || process.env.RAG_MODEL
+  const llmApiKey = config.rag?.apiKey || process.env.NUXT_RAG_APIKEY || process.env.RAG_API_KEY
+
   // 实例化 RAG 引擎，传入上传目录与 LLM 相关配置
   const engine = new RAGEngine({
     uploadDir,
-    llmProvider: config.rag?.provider,
-    llmEndpoint: config.rag?.endpoint,
-    llmModel: config.rag?.model,
-    llmApiKey: config.rag?.apiKey
+    llmProvider,
+    llmEndpoint,
+    llmModel,
+    llmApiKey
   })
 
   // 执行检索 + 生成（传入去除首尾空白的问题与可选的聊天历史）

@@ -26,15 +26,18 @@ export default defineEventHandler(async () => {
   const indexedDocs = await engine.getIndexedDocs()
   const stats = await engine.getStats()
 
+  // LLM 配置概要：兼容 .env 的 RAG_* 命名与 NUXT_RAG_APIKEY（provider 为 'mock' 或未设置时视为未真正配置）
+  const llmProvider = config.rag?.provider || process.env.RAG_PROVIDER || 'mock'
+  const llmModel = config.rag?.model || process.env.RAG_MODEL || 'N/A'
+  const llmApiKey = config.rag?.apiKey || process.env.NUXT_RAG_APIKEY || process.env.RAG_API_KEY
   return {
     success: true,
     stats,
     indexedDocs,
-    // LLM 配置概要：provider 为 'mock' 或未设置时视为未真正配置
     llmConfig: {
-      provider: config.rag?.provider || 'mock',
-      model: config.rag?.model || 'N/A',
-      configured: config.rag?.provider && config.rag?.provider !== 'mock'
+      provider: llmProvider,
+      model: llmModel,
+      configured: !!llmProvider && llmProvider !== 'mock' && !!llmApiKey
     }
   }
 })

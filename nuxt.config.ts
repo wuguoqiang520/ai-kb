@@ -37,9 +37,10 @@ export default defineNuxtConfig({
           console.warn(`⚠️ [Nitro Hook] _nuxt 源目录不存在: ${src}`)
         }
 
-        // 复制动态导入的依赖（pdfjs-dist / mammoth）到 .output/node_modules/
+        // 复制动态导入的依赖（pdfjs-dist / mammoth）到 .output/server/node_modules/
+        // 注意：必须复制到 server/node_modules，因为服务端 chunk 从该目录向上解析依赖
         const projectRoot = path.resolve(nitro.options.rootDir)
-        const outputNodeModules = path.join(nitro.options.output.dir, 'node_modules')
+        const outputNodeModules = path.join(nitro.options.output.dir, 'server', 'node_modules')
         fs.mkdirSync(outputNodeModules, { recursive: true })
         for (const pkg of ['pdfjs-dist', 'mammoth']) {
           const srcPkg = path.join(projectRoot, 'node_modules', pkg)
