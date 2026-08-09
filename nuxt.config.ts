@@ -36,6 +36,24 @@ export default defineNuxtConfig({
         } else {
           console.warn(`⚠️ [Nitro Hook] _nuxt 源目录不存在: ${src}`)
         }
+
+        // 复制动态导入的依赖（pdfjs-dist / mammoth）到 .output/node_modules/
+        const projectRoot = path.resolve(nitro.options.rootDir)
+        const outputNodeModules = path.join(nitro.options.output.dir, 'node_modules')
+        fs.mkdirSync(outputNodeModules, { recursive: true })
+        for (const pkg of ['pdfjs-dist', 'mammoth']) {
+          const srcPkg = path.join(projectRoot, 'node_modules', pkg)
+          const destPkg = path.join(outputNodeModules, pkg)
+          if (fs.existsSync(srcPkg)) {
+            if (fs.existsSync(destPkg)) {
+              fs.rmSync(destPkg, { recursive: true, force: true })
+            }
+            fs.cpSync(srcPkg, destPkg, { recursive: true })
+            console.log(`✅ Nitro: 已复制 ${pkg} 到 ${destPkg}`)
+          } else {
+            console.warn(`⚠️ [Nitro Hook] ${pkg} 源目录不存在: ${srcPkg}`)
+          }
+        }
       }
     }
   },

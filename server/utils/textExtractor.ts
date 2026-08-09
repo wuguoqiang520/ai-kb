@@ -12,6 +12,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { createRequire } from 'node:module'
 
 /**
  * 文本块接口
@@ -174,14 +175,48 @@ function createChunk(content: string, docId: string, index: number): Chunk {
 /**
  * 从 PDF 文件中提取文本
  * 使用 pdfjs-dist 逐页解析文本内容
+ * 采用 createRequire 同步加载以规避 Nitro/esbuild 对 ESM 动态 import 的路径改写
  * @param filePath PDF 文件路径
  * @returns 拼接后的纯文本，失败返回空字符串
  */
 async function extractPdfText(filePath: string): Promise<string> {
   try {
-    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs') // 动态导入 pdfjs
-    const data = new Uint8Array(fs.readFileSync(filePath)) // 读取为二进制
-    const doc = await pdfjs.getDocument({ data }).promise   // 加载 PDF 文档
+    // #region debug-point pdf-extraction-loader
+    console.log(`[DEBUG-TEXT] PDF loader: createRequire for pdfjs-dist, filePath=${filePath}, exists=${fs.existsSync(filePath)}, fileSize=${fs.existsSync(filePath) ? fs.statSync(filePath).size : 'N/A'}`)
+    // #endregion
+
+    // 使用 createRequire 从当前模块位置解析依赖，避免 Nitro 构建后 import.meta.url 为 undefined 时路径错乱
+    const _require = createRequire(import.meta.url || `file://${process.cwd()}/textExtractor.js`)
+
+    // 同步加载 pdfjs legacy 构建（支持 Node 环境 + CID 字体等）
+    const pdfjs = _require('pdfjs-dist/legacy/build/pdf.mjs')
+
+    // 显式配置 worker：使用同目录下的 worker 入口，避免 Nitro 打包后 worker 文件路径解析失败
+    try {
+      const workerPath = _require.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs')
+      if (pdfjs.GlobalWorkerOptions) {
+        pdfjs.GlobalWorkerOptions.workerSrc = workerPath
+      }
+      console.log(`[DEBUG-TEXT] PDF worker configured: ${workerPath}`)
+    } catch (workerErr: any) {
+      console.warn(`[DEBUG-TEXT] PDF worker resolve failed (ignoring): ${workerErr?.message}`)
+    }
+
+    const rawBuffer = fs.readFileSync(filePath)
+    const data = new Uint8Array(rawBuffer.buffer, rawBuffer.byteOffset, rawBuffer.byteLength)
+
+    console.log(`[DEBUG-TEXT] PDF: calling getDocument, data byteLength=${data.byteLength}`)
+
+    const doc = await pdfjs.getDocument({
+      data,
+      // 禁用使用系统字体渲染时可能导致的 worker 通信问题
+      useSystemFonts: false,
+      // 纯 Node 环境，关闭字体流优化，避免内部报错
+      disableFontFace: true
+    }).promise
+
+    console.log(`[DEBUG-TEXT] PDF: doc loaded, numPages=${doc.numPages}`)
+
     const textParts: string[] = []
     // 逐页提取文本
     for (let i = 1; i <= doc.numPages; i++) {
@@ -194,9 +229,14 @@ async function extractPdfText(filePath: string): Promise<string> {
       if (pageText.trim()) {
         textParts.push(pageText)
       }
+      console.log(`[DEBUG-TEXT] PDF: page ${i} extracted, pageText length=${pageText.length}`)
     }
-    return textParts.join('\n') // 各页之间以换行分隔
-  } catch {
+
+    const result = textParts.join('\n')
+    console.log(`[DEBUG-TEXT] PDF extraction done: total length=${result.length}, pages with text=${textParts.length}`)
+    return result
+  } catch (e: any) {
+    console.error(`[DEBUG-TEXT] PDF import error: ${e?.message || e}`, e?.stack?.split('\n').slice(0, 5).join('\n'))
     return '' // 解析失败返回空字符串，避免中断流程
   }
 }
@@ -212,7 +252,8 @@ async function extractDocxText(filePath: string): Promise<string> {
     const { default: mammoth } = await import('mammoth') // 动态导入 mammoth
     const result = await mammoth.extractRawText({ path: filePath })
     return result.value // 返回提取的纯文本
-  } catch {
+  } catch (e: any) {
+    console.error(`[DEBUG-TEXT] DOCX import error: ${e?.message || e}`)
     // 兜底：以二进制读取并过滤掉非可见 ASCII、非中文、非换行字符
     return fs.readFileSync(filePath, 'binary').replace(/[^\x20-\x7E\u4e00-\u9fff\n]/g, ' ')
   }
