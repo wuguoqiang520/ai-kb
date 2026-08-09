@@ -11,9 +11,11 @@ import path from 'node:path'
 import { RAGEngine } from '../../utils/ragEngine'
 
 export default defineEventHandler(async () => {
-  // 读取运行时配置；统一把 uploadDir 解析为绝对路径
+  // 读取运行时配置；优先用环境变量兜底（Nuxt runtimeConfig 序列化可能不完整）
   const config = useRuntimeConfig()
-  const uploadDir = path.isAbsolute(config.uploadDir) ? config.uploadDir : path.resolve(config.uploadDir)
+  const envUploadDir = process.env.NUXT_UPLOADDIR || process.env.NUXT_UPLOAD_DIR || process.env.UPLOAD_DIR
+  const rawDir = envUploadDir || config.uploadDir
+  const uploadDir = path.isAbsolute(rawDir) ? rawDir : path.resolve(rawDir)
 
   // 实例化 RAG 引擎（用于查询状态）
   const engine = new RAGEngine({

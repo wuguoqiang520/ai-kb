@@ -122,18 +122,31 @@ export class VectorStore {
         if (Array.isArray(data?.entries) && data?.docFreq && typeof data.docFreq === 'object') {
           this.entries = data.entries
           this.docFreq = data.docFreq
+          // #region debug-point vector-load-success
+          console.log(`[DEBUG-VECTOR] load() from ${this.storePath}: entries=${this.entries.length}, docFreqTerms=${Object.keys(this.docFreq).length}`)
+          // #endregion
         } else if (Array.isArray(data)) {
           // 老格式数组：跳过，向量数据会在下次重新建索引时生成
           console.log('[VectorStore] 检测到旧版 .vector-store.json，跳过加载，请重新建立 RAG 索引')
           this.entries = []
           this.docFreq = {}
         } else {
+          // #region debug-point vector-load-empty
+          console.log(`[DEBUG-VECTOR] load() from ${this.storePath}: invalid format, entries=[]`)
+          // #endregion
           this.entries = []
           this.docFreq = {}
         }
+      } else {
+        // #region debug-point vector-load-nofile
+        console.log(`[DEBUG-VECTOR] load(): file not found at ${this.storePath}, entries=[]`)
+        // #endregion
       }
     } catch (_) {
       // 文件损坏则从空库重建，避免启动崩溃
+      // #region debug-point vector-load-error
+      console.log(`[DEBUG-VECTOR] load() error, resetting to empty store`)
+      // #endregion
       this.entries = []
       this.docFreq = {}
     }
@@ -183,6 +196,10 @@ export class VectorStore {
         terms: tf
       })
     }
+
+    // #region debug-point vector-add-chunks
+    console.log(`[DEBUG-VECTOR] addChunks: docId=${docId}, added=${chunks.length} chunks, totalEntries=${this.entries.length}, totalTerms=${Object.keys(this.docFreq).length}`)
+    // #endregion
 
     this.save()
   }
@@ -337,8 +354,9 @@ export class VectorStore {
   }
 }
 
-/** 默认单例向量存储实例 */
+/** 默认单例向量存储实例 + 记录其创建时的目录 */
 let defaultStore: VectorStore | null = null
+let defaultStoreDir: string | null = null
 
 /**
  * 获取默认的向量存储单例
@@ -346,8 +364,16 @@ let defaultStore: VectorStore | null = null
  * @returns VectorStore 实例
  */
 export function getDefaultVectorStore(storageDir: string): VectorStore {
-  if (!defaultStore) {
-    defaultStore = new VectorStore(storageDir)
+  const absDir = path.isAbsolute(storageDir) ? storageDir : path.resolve(storageDir)
+  if (!defaultStore || defaultStoreDir !== absDir) {
+    if (defaultStore && defaultStoreDir !== absDir) {
+      console.warn(`[VectorStore] 目录从 ${defaultStoreDir} 变更为 ${absDir}，重建向量存储`)
+    }
+    // #region debug-point vector-create
+    console.log(`[DEBUG-VECTOR] getDefaultVectorStore: creating new instance for dir=${absDir}`)
+    // #endregion
+    defaultStore = new VectorStore(absDir)
+    defaultStoreDir = absDir
   }
   return defaultStore
 }
@@ -357,4 +383,5 @@ export function getDefaultVectorStore(storageDir: string): VectorStore {
  */
 export function resetDefaultStore(): void {
   defaultStore = null
+  defaultStoreDir = null
 }

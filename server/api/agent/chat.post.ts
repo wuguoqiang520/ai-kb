@@ -19,8 +19,11 @@ import path from 'node:path'
 import { AgentEngine } from '../../utils/agentEngine'
 
 export default defineEventHandler(async (event) => {
+  // 读取运行时配置；优先用环境变量兜底（Nuxt runtimeConfig 序列化可能不完整）
   const config = useRuntimeConfig()
-  const uploadDir = path.isAbsolute(config.uploadDir) ? config.uploadDir : path.resolve(config.uploadDir)
+  const envUploadDir = process.env.NUXT_UPLOADDIR || process.env.NUXT_UPLOAD_DIR || process.env.UPLOAD_DIR
+  const rawDir = envUploadDir || config.uploadDir
+  const uploadDir = path.isAbsolute(rawDir) ? rawDir : path.resolve(rawDir)
   const body = await readBody(event)
 
   // 校验 question 参数

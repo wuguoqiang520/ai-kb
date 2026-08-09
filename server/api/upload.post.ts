@@ -16,10 +16,11 @@ import { ensureUploadDir, generateFileId, getFileExtension, type FileRecord } fr
 import { insertFile } from '../utils/database'
 
 export default defineEventHandler(async (event) => {
-  // 读取运行时配置，获取上传目录与最大文件大小限制
+  // 读取运行时配置；优先用环境变量兜底（Nuxt runtimeConfig 序列化可能不完整）
   const config = useRuntimeConfig()
-  // 关键：统一转换为绝对路径，避免 Windows + Nitro 工作目录漂移导致"文件不存在"
-  const uploadDir = path.isAbsolute(config.uploadDir) ? config.uploadDir : path.resolve(config.uploadDir)
+  const envUploadDir = process.env.NUXT_UPLOADDIR || process.env.NUXT_UPLOAD_DIR || process.env.UPLOAD_DIR
+  const rawDir = envUploadDir || config.uploadDir
+  const uploadDir = path.isAbsolute(rawDir) ? rawDir : path.resolve(rawDir)
   const maxFileSize = config.public.maxFileSize
 
   // 确保上传目录存在（不存在则创建）

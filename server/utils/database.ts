@@ -9,13 +9,34 @@
  *
  * 在项目角色：作为结构化数据的持久化层，被 API 路由和 RAG 引擎调用
  */
-import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
 import fs from 'node:fs'
 import type { FileRecord } from './fileUtils'
 
-/** 数据库实例（模块级单例） */
+/**
+ * 安全加载 node:sqlite 模块
+ * Node 22 中 node:sqlite 仍为实验特性，需要 --experimental-sqlite 启动标志
+ * 若未带标志启动，给出明确错误提示
+ */
+let DatabaseSync: typeof import('node:sqlite').DatabaseSync
+try {
+  // eslint-disable-next-line node/no-missing-import
+  const sqliteModule = await import('node:sqlite')
+  DatabaseSync = sqliteModule.DatabaseSync
+} catch (_err: any) {
+  if (_err?.code === 'ERR_UNKNOWN_BUILTIN_MODULE') {
+    throw new Error(
+      'node:sqlite 模块未启用！请使用 --experimental-sqlite 标志启动 Node.js：\n' +
+      '  node --experimental-sqlite server/index.mjs\n' +
+      '这是因为 Node 22 中 node:sqlite 仍为实验特性，需要显式开启。'
+    )
+  }
+  throw _err
+}
+
+/** 数据库实例 + 记录其创建时的目录（模块级单例） */
 let dbInstance: DatabaseSync | null = null
+let dbPath: string | null = null
 
 /**
  * 返回绝对路径（项目全局统一入口，避免 Windows + Nitro 相对路径工作目录漂移问题）
@@ -40,17 +61,22 @@ export function resolvePath(p: string, uploadDir?: string): string {
  * @returns DatabaseSync 实例
  */
 export function getDatabase(uploadDir: string): DatabaseSync {
-  if (dbInstance) return dbInstance
-
   const absUploadDir = path.isAbsolute(uploadDir) ? uploadDir : path.resolve(uploadDir)
+  const newDbPath = path.join(absUploadDir, 'knowledge.db')
+
+  if (dbInstance && dbPath === newDbPath) return dbInstance
+  if (dbInstance && dbPath !== newDbPath) {
+    console.warn(`[Database] 目录从 ${dbPath} 变更为 ${newDbPath}，重建数据库连接`)
+    dbInstance = null
+  }
 
   // 确保目录存在
   if (!fs.existsSync(absUploadDir)) {
     fs.mkdirSync(absUploadDir, { recursive: true })
   }
 
-  const dbPath = path.join(absUploadDir, 'knowledge.db')
-  dbInstance = new DatabaseSync(dbPath)
+  dbPath = newDbPath
+  dbInstance = new DatabaseSync(newDbPath)
 
   // 开启 WAL 模式，提升并发读性能
   try { dbInstance.exec('PRAGMA journal_mode = WAL') } catch (_) { /* 部分环境不支持则忽略 */ }

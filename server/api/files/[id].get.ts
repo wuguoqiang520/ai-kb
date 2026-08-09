@@ -12,9 +12,11 @@ import path from 'node:path'
 import { getFileById } from '../../utils/database'
 
 export default defineEventHandler((event) => {
-  // 读取运行时配置，获取上传目录；统一解析为绝对路径
+  // 读取运行时配置；优先用环境变量兜底（Nuxt runtimeConfig 序列化可能不完整）
   const config = useRuntimeConfig()
-  const uploadDir = path.isAbsolute(config.uploadDir) ? config.uploadDir : path.resolve(config.uploadDir)
+  const envUploadDir = process.env.NUXT_UPLOADDIR || process.env.NUXT_UPLOAD_DIR || process.env.UPLOAD_DIR
+  const rawDir = envUploadDir || config.uploadDir
+  const uploadDir = path.isAbsolute(rawDir) ? rawDir : path.resolve(rawDir)
   // 从路由参数中获取文件 ID
   const fileId = getRouterParam(event, 'id')
 

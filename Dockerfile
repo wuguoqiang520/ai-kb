@@ -32,5 +32,5 @@ ENV HOST=0.0.0.0
 ENV PORT=3000
 ENV UPLOAD_DIR=/app/uploads
 
-# 启动 Nuxt 服务
-CMD ["node", ".output/server/index.mjs"]
+# 启动 Nuxt 服务（node:sqlite 需要 --experimental-sqlite 标志）
+CMD ["node", "--experimental-sqlite", ".output/server/index.mjs"]

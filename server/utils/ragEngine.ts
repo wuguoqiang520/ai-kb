@@ -127,6 +127,10 @@ export class RAGEngine {
       filePath = path.resolve(absUploadDir, '..', filePath)
     }
 
+    // #region debug-point rag-index-file-check
+    console.log(`[DEBUG-RAG] indexFile: fileId=${fileId}, absUploadDir=${absUploadDir}, recordFound=${!!record}, filePath=${filePath || '(空)'}, existsOnDisk=${filePath ? fs.existsSync(filePath) : false}`)
+    // #endregion
+
     if (!filePath || !fs.existsSync(filePath)) {
       return {
         success: false,
@@ -145,6 +149,13 @@ export class RAGEngine {
     try {
       // 提取文本并分块
       const extracted = await extractTextFromFile(filePath, originalName, fileId)
+
+      // #region debug-point rag-extraction-result
+      console.log(`[DEBUG-RAG] extractTextFromFile: fileId=${fileId}, totalChars=${extracted.totalChars}, chunksCount=${extracted.chunks.length}`)
+      if (extracted.chunks.length > 0) {
+        console.log(`[DEBUG-RAG] firstChunk preview: "${extracted.chunks[0].content.slice(0, 100)}..."`)
+      }
+      // #endregion
 
       if (extracted.chunks.length === 0) {
         return {

@@ -13,56 +13,58 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-01-01',
   devtools: { enabled: true },
   typescript: {
-    strict: true // 开启 TypeScript 严格模式，类型检查更严格
+    strict: true
   },
-  // Nitro 是 Nuxt 的服务端引擎，负责 SSR / API 路由 / 静态生成
   nitro: {
-    // node:sqlite 是 Node 22 内置模块，vectorStore 纯 TS 无外部依赖
     storage: {
-      // 配置文件系统存储驱动，base 指向上传目录
-      // 用于存储上传的文件及相关数据（记录、向量索引等）
       fs: {
         driver: 'fs',
+        // Nitro fs.storage base 也在构建时固定，用相对路径即可
+        // 运行时通过 UPLOAD_DIR 环境变量覆盖 runtimeConfig.uploadDir
         base: './uploads'
       }
     },
-    // 生产构建时把 .output/public 静态资源合并到 .output/server/chunks/public
-    // 避免 Nitro SSR 模式下找不到 _nuxt/*.js 文件导致 500 错误
     hooks: {
       'compiled': async (nitro) => {
         const fs = await import('node:fs')
         const path = await import('node:path')
         const src = path.join(nitro.options.output.publicDir, '_nuxt')
-        const dest = path.join(nitro.options.output.dir, 'chunks', 'public', '_nuxt')
-        if (fs.existsSync(src) && !fs.existsSync(dest)) {
-          fs.mkdirSync(path.dirname(dest), { recursive: true })
+        const dest = path.join(nitro.options.output.dir, 'server', 'chunks', 'public', '_nuxt')
+        console.log(`[Nitro Hook] publicDir=${nitro.options.output.publicDir}, outputDir=${nitro.options.output.dir}`)
+        console.log(`[Nitro Hook] src=${src}, dest=${dest}`)
+        if (fs.existsSync(src)) {
+          // 始终覆盖，避免旧构建残留
+          const destParent = path.dirname(dest)
+          if (fs.existsSync(dest)) {
+            fs.rmSync(dest, { recursive: true, force: true })
+          }
+          fs.mkdirSync(destParent, { recursive: true })
           fs.cpSync(src, dest, { recursive: true })
-          console.log('✅ Nitro: 已复制 _nuxt 静态资源到 chunks/public')
+          console.log(`✅ Nitro: 已复制 _nuxt 到 ${dest}`)
+        } else {
+          console.warn(`⚠️ [Nitro Hook] _nuxt 源目录不存在: ${src}`)
         }
       }
     }
   },
-  // Vite dev server 配置：允许内网穿透域名访问（localtunnel/cpolar 等）
-  // 仅 dev 环境生效，生产构建（nuxt build）不受影响
   vite: {
     server: {
       allowedHosts: true
     }
   },
-  // 运行时配置：服务端可通过 useRuntimeConfig() 读取
-  // - uploadDir: 上传文件的存储目录（同时是 SQLite 与向量存储的持久化目录）
-  // - rag: RAG（检索增强生成）相关配置，从环境变量读取
-  // - public.maxFileSize: 前端可访问的最大文件上传限制（50MB）
+  // runtimeConfig 中的值在构建时序列化，运行时可通过环境变量覆盖
+  // 覆盖格式：NUXT_<KEY_UPPERCASE>，如 NUXT_UPLOADDIR
+  // 同时支持 UPLOAD_DIR 环境变量作为兜底（通过 resolveUploadDir 处理）
   runtimeConfig: {
-    uploadDir: resolveUploadDir(process.env.UPLOAD_DIR || './uploads'),
+    uploadDir: resolveUploadDir(process.env.NUXT_UPLOADDIR || process.env.UPLOAD_DIR || './uploads'),
     rag: {
-      provider: process.env.RAG_PROVIDER || 'mock',       // LLM 提供商：mock | ollama | openai | tokenrhythm
-      endpoint: process.env.RAG_ENDPOINT || 'http://localhost:11434', // LLM 服务地址
-      model: process.env.RAG_MODEL || 'llama2',            // 使用的模型名称
-      apiKey: process.env.RAG_API_KEY || ''                // LLM API 密钥
+      provider: 'tokenrhythm',
+      endpoint: 'http://localhost:11434',
+      model: 'llama2',
+      apiKey: ''
     },
     public: {
-      maxFileSize: 50 * 1024 * 1024 // 50MB — 前端可读取的文件大小上限
+      maxFileSize: 50 * 1024 * 1024
     }
   },
   app: {

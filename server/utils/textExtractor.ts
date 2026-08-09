@@ -76,7 +76,13 @@ export async function extractTextFromFile(
       text = fs.readFileSync(filePath, 'utf-8')
       break
     case '.pdf':
+      // #region debug-point pdf-extraction-start
+      console.log(`[DEBUG-TEXT] Starting PDF extraction: ${filePath}`)
+      // #endregion
       text = await extractPdfText(filePath) // 调用 pdfjs-dist 解析
+      // #region debug-point pdf-extraction-result
+      console.log(`[DEBUG-TEXT] PDF extraction result: length=${text.length}, preview="${text.slice(0, 200)}"`)
+      // #endregion
       break
     case '.docx':
     case '.doc':

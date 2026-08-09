@@ -13,8 +13,10 @@ import { migrateFromJson } from '../utils/migrate'
 
 export default defineEventHandler(() => {
   const config = useRuntimeConfig()
-  // 统一把 uploadDir 解析为绝对路径
-  const uploadDir = path.isAbsolute(config.uploadDir) ? config.uploadDir : path.resolve(config.uploadDir)
+  // 优先用环境变量兜底（Nuxt runtimeConfig 序列化可能不完整）
+  const envUploadDir = process.env.NUXT_UPLOADDIR || process.env.NUXT_UPLOAD_DIR || process.env.UPLOAD_DIR
+  const rawDir = envUploadDir || config.uploadDir
+  const uploadDir = path.isAbsolute(rawDir) ? rawDir : path.resolve(rawDir)
 
   const result = migrateFromJson(uploadDir)
 
