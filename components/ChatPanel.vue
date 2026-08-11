@@ -49,7 +49,10 @@
               <div v-if="tc.result" class="tool-result">{{ tc.result }}</div>
             </div>
           </div>
-          <div v-if="message.content" class="message-text" v-html="formatMessage(message.content)"></div>
+          <div v-if="message.content" class="message-text" :class="{ 'typewriter': isStreaming(index) }">
+            <span v-html="formatMessage(getDisplayContent(message, index))"></span>
+            <span v-if="isStreaming(index) && getDisplayContent(message, index).length < message.content.length" class="typewriter-cursor">|</span>
+          </div>
 
           <div v-if="message.sources && message.sources.length > 0" class="message-sources">
             <span class="sources-label"><AppIcon name="paperclip" :size="14" /> 参考来源：</span>
@@ -81,22 +84,26 @@
     </div>
 
     <div class="chat-input">
+      <div v-if="loading || pendingCount > 0" class="ai-status">
+        <span class="status-dot"></span>
+        <span class="status-text">AI 正在回答…</span>
+        <span v-if="pendingCount > 0" class="queue-badge">还有 {{ pendingCount }} 条待发送</span>
+      </div>
       <div class="input-wrapper">
         <textarea
           v-model="inputValue"
           placeholder="输入你的问题..."
-          :disabled="loading"
           @keydown.enter.prevent="handleKeyDown"
           rows="1"
           ref="textareaRef"
         ></textarea>
         <button
           class="send-btn"
-          :disabled="loading || !inputValue.trim()"
+          :disabled="!inputValue.trim()"
           @click="sendMessage"
         >
-          <span v-if="!loading">➤</span>
-          <span v-else>⏳</span>
+          <AppIcon name="send" :size="18" />
+          <span v-if="pendingCount > 0" class="send-badge">{{ pendingCount }}</span>
         </button>
       </div>
       <p class="input-hint">按 Enter 发送，Shift + Enter 换行</p>
@@ -105,7 +112,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, nextTick, watch, computed } from 'vue'
+import { ref, nextTick, watch, computed, onUnmounted } from 'vue'
 import type { ChatMessage, RAGStatus } from '~/composables/useRAG'
 
 // 消息列表、加载状态、RAG 系统状态由父组件传入
@@ -113,6 +120,7 @@ const props = defineProps<{
   messages: ChatMessage[]
   loading: boolean
   status: RAGStatus | null
+  pendingCount?: number
 }>()
 
 // 发送问题、清空对话、管理知识库事件
@@ -129,12 +137,84 @@ const textareaRef = ref<HTMLTextAreaElement | null>(null)
 // 消息容器 DOM 引用（用于自动滚动）
 const messagesContainer = ref<HTMLDivElement | null>(null)
 
-// 监听消息数量变化：新消息出现时滚动到底部
-watch(() => props.messages.length, async () => {
-  await nextTick()
-  if (messagesContainer.value) {
-    messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight
+// --- 打字机效果（SSE 逐字输出） ---
+// 已显示字符数，逐字递增
+const typewriterPos = ref(0)
+let typewriterInterval: ReturnType<typeof setInterval> | null = null
+
+// 获取当前流式消息的内容
+function getStreamingContent(): string {
+  if (!props.loading || props.messages.length === 0) return ''
+  const last = props.messages[props.messages.length - 1]
+  return last.role === 'assistant' ? last.content : ''
+}
+
+// 监听 loading 状态：开始流式时启动打字机，结束时停止并显示完整内容
+watch(() => props.loading, (loading) => {
+  if (loading) {
+    typewriterPos.value = 0
+    startTypewriter()
+  } else {
+    stopTypewriter()
+    typewriterPos.value = Infinity // 显示完整内容
   }
+})
+
+// 打字机定时器：每 50ms 尝试推进一个字符
+// 关键：只有 typewriterPos 落后于内容长度时才推进，否则等待新内容到达
+function startTypewriter() {
+  if (typewriterInterval) return
+  typewriterInterval = setInterval(() => {
+    const content = getStreamingContent()
+    if (typewriterPos.value < content.length) {
+      typewriterPos.value++
+    }
+  }, 50)
+}
+
+function stopTypewriter() {
+  if (typewriterInterval) {
+    clearInterval(typewriterInterval)
+    typewriterInterval = null
+  }
+}
+
+// 组件卸载时清理定时器
+onUnmounted(() => {
+  stopTypewriter()
+})
+
+// 判断当前消息是否为正在流式输出的消息
+function isStreaming(index: number): boolean {
+  return props.loading && index === props.messages.length - 1 && props.messages[index]?.role === 'assistant'
+}
+
+// 获取显示内容：流式消息按打字机位置截取，否则返回完整内容
+function getDisplayContent(msg: ChatMessage, index: number): string {
+  if (isStreaming(index) && msg.content) {
+    return msg.content.slice(0, typewriterPos.value)
+  }
+  return msg.content
+}
+
+// 滚动到底部的辅助函数
+function scrollToBottom() {
+  nextTick(() => {
+    const container = messagesContainer.value
+    if (!container) return
+    // 使用 scrollTo 滚动到最底部，兼容性更好
+    container.scrollTo({ top: container.scrollHeight, behavior: 'auto' })
+  })
+}
+
+// 监听消息数量变化：新消息出现时滚动到底部
+watch(() => props.messages.length, () => {
+  scrollToBottom()
+})
+
+// 监听打字机位置变化：逐字输出时自动滚动到底部
+watch(typewriterPos, () => {
+  scrollToBottom()
 })
 
 // 监听输入内容变化：自适应调整输入框高度（最大 120px）
@@ -155,7 +235,7 @@ function handleKeyDown(e: KeyboardEvent) {
 // 发送消息：清空输入并触发 send 事件，重置输入框高度
 function sendMessage() {
   const text = inputValue.value.trim()
-  if (text && !props.loading) {
+  if (text) {
     emit('send', text)
     inputValue.value = ''
     if (textareaRef.value) {
@@ -557,10 +637,60 @@ function formatTime(isoString: string): string {
   40% { transform: scale(1); }
 }
 
+/* 打字机光标闪烁动画 */
+.typewriter-cursor {
+  display: inline-block;
+  color: var(--color-primary);
+  font-weight: bold;
+  animation: blink 0.8s step-end infinite;
+  margin-left: 1px;
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
 .chat-input {
   padding: 16px 20px;
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
+}
+
+.ai-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 10px;
+  font-size: 0.8125rem;
+  color: var(--color-text-secondary);
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  animation: status-pulse 1.2s ease-in-out infinite;
+}
+
+.status-text {
+  font-weight: 500;
+}
+
+.queue-badge {
+  margin-left: auto;
+  background: var(--color-primary-lighter);
+  color: var(--color-primary-dark);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+@keyframes status-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
 }
 
 .input-wrapper {
@@ -602,6 +732,8 @@ function formatTime(isoString: string): string {
   color: white;
   width: 40px;
   height: 40px;
+  position: relative;
+  flex-shrink: 0;
   border-radius: var(--radius-sm);
   font-size: 1rem;
   cursor: pointer;
@@ -619,6 +751,22 @@ function formatTime(isoString: string): string {
 .send-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.send-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-warning);
+  color: white;
+  font-size: 0.6875rem;
+  line-height: 18px;
+  text-align: center;
+  pointer-events: none;
 }
 
 .input-hint {

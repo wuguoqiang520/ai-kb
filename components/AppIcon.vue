@@ -99,7 +99,9 @@ const PATHS: Record<string, string[]> = {
   // 加号
   plus: ['M12 5v14', 'M5 12h14'],
   // 关闭 x
-  x: ['M18 6L6 18', 'M6 6l12 12']
+  x: ['M18 6L6 18', 'M6 6l12 12'],
+  // 发送
+  send: ['M22 2l-7 20-4-9-9-4 22-7z', 'M22 2L11 13']
 }
 
 const paths = computed(() => PATHS[props.name] || [])

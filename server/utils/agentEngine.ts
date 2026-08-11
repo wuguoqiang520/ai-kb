@@ -19,7 +19,7 @@
  *       → 是：执行工具 → 结果加入对话 → 再次 LLM 决策（循环）
  *       → 否：输出最终回答（逐 token 流式）
  */
-import { LLMProvider, type AgentMessage } from './llmProvider'
+import { LLMProvider, type AgentMessage, type ChatMessage } from './llmProvider'
 import { createTools, getToolSchemas, findTool, type Tool } from './agentTools'
 
 /** Agent 配置 */
@@ -172,11 +172,24 @@ export class AgentEngine {
         continue // 继续下一轮，让 LLM 观察工具结果
       }
 
-      // 没有工具调用 → 最终回答，逐 token 产出
-      const content = resp.content || ''
-      // 按 2 字一组产出，平衡流畅度与性能
-      for (let j = 0; j < content.length; j += 2) {
-        yield { type: 'token', content: content.slice(j, j + 2) }
+      // 没有工具调用 → 最终回答，用流式 API 逐 token 产出
+      // 先构建含工具结果的完整消息列表，用 streamChat 获取真实打字机效果
+      const finalMessages: ChatMessage[] = messages.map(m => ({
+        role: m.role === 'tool' ? 'user' : m.role, // tool 角色转为 user 兼容 chat 接口
+        content: m.content || ''
+      }))
+
+      try {
+        for await (const chunk of this.llmProvider.streamChat(finalMessages)) {
+          yield { type: 'token', content: chunk }
+        }
+      } catch {
+        // 流式失败则降级：用已有 content 逐字输出
+        const content = resp.content || ''
+        for (let j = 0; j < content.length; j += 2) {
+          yield { type: 'token', content: content.slice(j, j + 2) }
+          await new Promise(r => setTimeout(r, 15))
+        }
       }
 
       yield { type: 'done', usage: lastUsage }

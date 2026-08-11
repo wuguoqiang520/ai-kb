@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { ref, reactive, computed } from 'vue'
 
 // 聊天消息结构
 export interface ChatMessage {
@@ -51,6 +51,12 @@ export interface RAGStatus {
 const messages = ref<ChatMessage[]>([])
 // 问答请求加载状态
 const loading = ref(false)
+// AI 回复期间用户继续发送的问题队列
+const pendingQueue = ref<string[]>([])
+// 队列处理中标识，避免并发重复启动消费
+let processingQueue = false
+// 当前待处理问题数量
+const queuedCount = computed(() => pendingQueue.value.length)
 // RAG 系统状态
 const status = ref<RAGStatus | null>(null)
 // 状态加载中标识
@@ -69,7 +75,7 @@ export function useRAG() {
     }
   }
 
-  // 向知识库提问：将用户问题加入消息历史，携带最近 10 条上下文请求 /api/rag/query
+  // 向知识库提问（非流式）：将用户问题加入消息历史，请求 /api/rag/query
   async function askQuestion(question: string): Promise<boolean> {
     if (!question.trim()) return false
 
@@ -81,7 +87,6 @@ export function useRAG() {
     })
 
     try {
-      // 取最近 10 条消息作为上下文历史
       const chatHistory = messages.value.slice(-10).map(m => ({
         role: m.role,
         content: m.content
@@ -96,12 +101,10 @@ export function useRAG() {
         method: 'POST',
         body: {
           question,
-          // 排除最后一条刚加入的用户消息，避免重复
           chatHistory: chatHistory.slice(0, -1)
         }
       })
 
-      // 将 AI 回答及来源、token 用量推入消息列表
       messages.value.push({
         role: 'assistant',
         content: response.answer,
@@ -112,12 +115,96 @@ export function useRAG() {
 
       return true
     } catch (e: any) {
-      // 请求异常时将错误信息以助手消息形式展示
       messages.value.push({
         role: 'assistant',
         content: `抱歉，发生了错误：${e.statusMessage || e.message}`,
         timestamp: new Date().toISOString()
       })
+      return false
+    } finally {
+      loading.value = false
+    }
+  }
+
+  // 向知识库提问（流式版）：通过 SSE 逐 token 接收回答，实现打字机效果
+  async function askQuestionStream(question: string): Promise<boolean> {
+    if (!question.trim()) return false
+    loading.value = true
+
+    // 加入用户消息
+    messages.value.push({
+      role: 'user',
+      content: question,
+      timestamp: new Date().toISOString()
+    })
+
+    // 预创建 assistant 消息，流式过程中原地更新 content
+    // 必须用 reactive 包裹：直接改普通对象不会触发 Vue 视图更新
+    const assistantMsg = reactive<ChatMessage>({
+      role: 'assistant',
+      content: '',
+      timestamp: new Date().toISOString()
+    })
+    messages.value.push(assistantMsg)
+
+    try {
+      const chatHistory = messages.value
+        .slice(0, -2)
+        .slice(-10)
+        .map(m => ({ role: m.role, content: m.content }))
+
+      const response = await fetch('/api/rag/query-stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, chatHistory })
+      })
+
+      if (!response.ok || !response.body) {
+        throw new Error(`请求失败: ${response.status}`)
+      }
+
+      // 读取 SSE 流
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const parts = buffer.split('\n\n')
+        buffer = parts.pop() || ''
+        for (const part of parts) {
+          const lines = part.split('\n')
+          let eventType = ''
+          let dataStr = ''
+          for (const line of lines) {
+            if (line.startsWith('event:')) eventType = line.slice(6).trim()
+            else if (line.startsWith('data:')) dataStr = line.slice(5).trim()
+          }
+          if (!dataStr) continue
+          try {
+            const data = JSON.parse(dataStr)
+            switch (eventType) {
+              case 'token':
+                assistantMsg.content += data.content
+                break
+              case 'sources':
+                assistantMsg.sources = data.sources
+                break
+              case 'usage':
+                assistantMsg.usage = normalizeUsage(data.usage)
+                break
+              case 'error':
+                assistantMsg.content += `\n\n错误: ${data.message}`
+                break
+            }
+          } catch {}
+        }
+      }
+      return true
+    } catch (e: any) {
+      assistantMsg.content = `抱歉，发生了错误：${e.message || e.statusMessage}`
       return false
     } finally {
       loading.value = false
@@ -137,12 +224,13 @@ export function useRAG() {
     })
 
     // 预创建 assistant 消息，流式过程中原地更新（toolCalls + content）
-    const assistantMsg: ChatMessage = {
+    // 必须用 reactive 包裹：直接改普通对象不会触发 Vue 视图更新
+    const assistantMsg = reactive<ChatMessage>({
       role: 'assistant',
       content: '',
       toolCalls: [],
       timestamp: new Date().toISOString()
-    }
+    })
     messages.value.push(assistantMsg)
 
     try {
@@ -199,6 +287,26 @@ export function useRAG() {
   }
 
   // 处理 Agent SSE 事件，原地更新 assistantMsg（工具调用过程 + 流式回答）
+  // 发送 Agent 问题：AI 回复中时先进入队列，回复结束后自动依次处理
+  async function sendAgentQuestion(question: string): Promise<boolean> {
+    if (!question.trim()) return false
+
+    pendingQueue.value.push(question)
+    if (processingQueue) return true
+
+    processingQueue = true
+    try {
+      while (pendingQueue.value.length > 0) {
+        const next = pendingQueue.value.shift()
+        if (next) await askAgent(next)
+      }
+    } finally {
+      processingQueue = false
+    }
+    return true
+  }
+
+  // 处理 Agent SSE 事件，原地更新 assistantMsg（工具调用过程 + 流式回答）
   function handleAgentEvent(type: string, data: any, msg: ChatMessage) {
     if (!msg.toolCalls) msg.toolCalls = []
     switch (type) {
@@ -220,11 +328,21 @@ export function useRAG() {
         msg.content += data.content
         break
       case 'done':
-        msg.usage = data.usage
+        msg.usage = normalizeUsage(data.usage)
         break
       case 'error':
         msg.content += `\n错误: ${data.message}`
         break
+    }
+  }
+
+  // 统一 LLM usage 字段：OpenAI/TokenRhythm 返回 snake_case，界面使用 camelCase
+  function normalizeUsage(usage: any): ChatMessage['usage'] {
+    if (!usage || typeof usage !== 'object') return undefined
+    return {
+      promptTokens: usage.promptTokens ?? usage.prompt_tokens ?? 0,
+      completionTokens: usage.completionTokens ?? usage.completion_tokens ?? 0,
+      totalTokens: usage.totalTokens ?? usage.total_tokens ?? 0
     }
   }
 
@@ -267,6 +385,7 @@ export function useRAG() {
   // 清空当前聊天消息历史
   function clearMessages() {
     messages.value = []
+    pendingQueue.value = []
   }
 
   // 获取聊天历史的简化形式（仅包含 role 与 content）
@@ -283,7 +402,10 @@ export function useRAG() {
     status,
     statusLoading,
     askQuestion,
+    askQuestionStream,
     askAgent,
+    sendAgentQuestion,
+    queuedCount,
     fetchStatus,
     indexFiles,
     removeDocIndex,

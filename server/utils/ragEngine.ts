@@ -281,6 +281,90 @@ export class RAGEngine {
   }
 
   /**
+   * 流式 RAG 问答（异步生成器）
+   * 与 query() 逻辑相同，但通过 yield 逐步产出 token，实现打字机效果
+   *
+   * 产出的事件类型：
+   * - { type: 'token', content: string }    — 文本片段
+   * - { type: 'sources', sources: [...] }   — 引用来源
+   * - { type: 'usage', usage: {...} }       — token 用量
+   * - { type: 'error', message: string }    — 错误
+   * - { type: 'done' }                      — 完成
+   */
+  async *queryStream(question: string, chatHistory?: Array<{ role: string; content: string }>): AsyncGenerator<{ type: string; [key: string]: any }> {
+    const topK = 5
+    let results = await this.vectorStore.search(question, topK)
+
+    // 兜底：模糊短问句可能检索不到任何结果
+    const allRAGIndex = getAllRAGIndex(this.uploadDir)
+    let isFallback = false
+    if (results.length === 0 && allRAGIndex.length > 0) {
+      isFallback = true
+      const firstDocId = allRAGIndex[0].docId
+      results = await this.vectorStore.getChunksByDocId(firstDocId, 3)
+      console.log(`[RAG] 检索为0，启用兜底：文档 ${allRAGIndex[0].fileName}，${results.length} 个文本块`)
+    }
+
+    const ragIndexMap = new Map(allRAGIndex.map(r => [r.docId, r]))
+    const sources = results.map(r => {
+      const docInfo = ragIndexMap.get(r.docId)
+      return {
+        docId: r.docId,
+        fileName: docInfo?.fileName || r.docId,
+        content: r.content,
+        score: r.score
+      }
+    })
+
+    const contextText = results.length > 0
+      ? results.map((r, i) => `${i + 1}. [${ragIndexMap.get(r.docId)?.fileName || r.docId}]: ${r.content}`).join('\n')
+      : '（吴国强的知识库中暂未检索到相关内容）'
+
+    const fallbackHint = isFallback
+      ? '注意：由于您的问题较为模糊，以下是知识库中已有的文档内容。请基于这些内容回答，如果能回答就直接回答，如果回答不了就请用户问得更具体。\n\n'
+      : ''
+    const systemPrompt = `你是小强问答助手，服务于吴国强的知识库。请基于检索到的相关文档内容来回答用户的问题。\n\n如果检索到的内容足以回答问题，请根据内容给出准确回答。\n如果检索到的内容不足以回答问题，请明确告知用户。\n\n${fallbackHint}检索到的相关文档：\n${contextText}`
+
+    const messages: ChatMessage[] = [
+      { role: 'system', content: systemPrompt }
+    ]
+
+    if (chatHistory && chatHistory.length > 0) {
+      for (const msg of chatHistory) {
+        if (msg.role === 'user' || msg.role === 'assistant') {
+          messages.push({ role: msg.role, content: msg.content })
+        }
+      }
+    }
+    messages.push({ role: 'user', content: question })
+
+    try {
+      let fullContent = ''
+      for await (const chunk of this.llmProvider.streamChat(messages)) {
+        fullContent += chunk
+        yield { type: 'token', content: chunk }
+      }
+
+      // 从流式响应中估算 usage（LLM 流式不返回 usage，此处补一个估算）
+      const promptTokens = Math.round(JSON.stringify(messages).length / 4)
+      const completionTokens = Math.round(fullContent.length / 4)
+      const usage = {
+        promptTokens,
+        completionTokens,
+        totalTokens: promptTokens + completionTokens
+      }
+
+      yield { type: 'sources', sources: sources.filter(s => s.score > 0) }
+      yield { type: 'usage', usage }
+      yield { type: 'done' }
+    } catch (error: any) {
+      yield { type: 'error', message: error.message }
+      yield { type: 'sources', sources: sources.filter(s => s.score > 0) }
+      yield { type: 'done' }
+    }
+  }
+
+  /**
    * 获取已索引文档列表
    * @returns 文档元数据数组（含文本块数量）
    */

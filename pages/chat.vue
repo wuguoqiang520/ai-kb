@@ -72,6 +72,7 @@
               :messages="messages"
               :loading="loading"
               :status="status"
+              :pending-count="queuedCount"
               @send="handleSend"
               @clear="clearMessages"
               @manage="switchView('manage')"
@@ -112,7 +113,8 @@ const {
   status,
   statusLoading,
   askQuestion,
-  askAgent,
+  sendAgentQuestion,
+  queuedCount,
   fetchStatus,
   indexFiles,
   removeDocIndex,
@@ -124,7 +126,7 @@ const files = computed(() => allFiles.value)
 
 // 处理发送问题：调用 Agent 流式问答（自主调用工具 + 逐字输出）
 async function handleSend(question: string) {
-  await askAgent(question)
+  await sendAgentQuestion(question)
 }
 
 // 处理建立索引：调用 indexFiles 并提示结果
