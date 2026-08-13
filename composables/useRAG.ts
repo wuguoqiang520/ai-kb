@@ -61,6 +61,8 @@ const queuedCount = computed(() => pendingQueue.value.length)
 const status = ref<RAGStatus | null>(null)
 // 状态加载中标识
 const statusLoading = ref(false)
+// 用户可见的兜底文案：真实错误只记录到控制台，不直接展示在对话里
+const FALLBACK_ERROR_MESSAGE = '抱歉，服务暂时开小差了，请稍后再试。'
 
 export function useRAG() {
   // 获取 RAG 系统状态：索引统计、已索引文档、LLM 配置
@@ -115,9 +117,10 @@ export function useRAG() {
 
       return true
     } catch (e: any) {
+      console.error('RAG query failed:', e)
       messages.value.push({
         role: 'assistant',
-        content: `抱歉，发生了错误：${e.statusMessage || e.message}`,
+        content: FALLBACK_ERROR_MESSAGE,
         timestamp: new Date().toISOString()
       })
       return false
@@ -196,7 +199,8 @@ export function useRAG() {
                 assistantMsg.usage = normalizeUsage(data.usage)
                 break
               case 'error':
-                assistantMsg.content += `\n\n错误: ${data.message}`
+                console.error('RAG stream error:', data.message || data)
+                assistantMsg.content += `\n\n${FALLBACK_ERROR_MESSAGE}`
                 break
             }
           } catch {}
@@ -204,7 +208,8 @@ export function useRAG() {
       }
       return true
     } catch (e: any) {
-      assistantMsg.content = `抱歉，发生了错误：${e.message || e.statusMessage}`
+      console.error('RAG stream request failed:', e)
+      assistantMsg.content = FALLBACK_ERROR_MESSAGE
       return false
     } finally {
       loading.value = false
@@ -279,7 +284,8 @@ export function useRAG() {
       }
       return true
     } catch (e: any) {
-      assistantMsg.content = `抱歉，发生错误：${e.message || e.statusMessage}`
+      console.error('Agent request failed:', e)
+      assistantMsg.content = FALLBACK_ERROR_MESSAGE
       return false
     } finally {
       loading.value = false
@@ -331,7 +337,8 @@ export function useRAG() {
         msg.usage = normalizeUsage(data.usage)
         break
       case 'error':
-        msg.content += `\n错误: ${data.message}`
+        console.error('Agent stream error:', data.message || data)
+        msg.content = msg.content ? `${msg.content}\n\n${FALLBACK_ERROR_MESSAGE}` : FALLBACK_ERROR_MESSAGE
         break
     }
   }

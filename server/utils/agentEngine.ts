@@ -128,7 +128,8 @@ export class AgentEngine {
       try {
         resp = await this.llmProvider.chatWithTools(messages, toolSchemas)
       } catch (err: any) {
-        yield { type: 'error', message: err.message }
+        console.error('Agent LLM call failed:', err)
+        yield { type: 'error', message: '服务暂时不可用，请稍后重试' }
         return
       }
 
@@ -156,7 +157,8 @@ export class AgentEngine {
             try {
               result = await tool.execute(args)
             } catch (e: any) {
-              result = `工具执行出错: ${e.message}`
+              console.error(`Tool ${tc.function.name} failed:`, e)
+              result = '工具执行失败，请稍后重试'
             }
           }
 

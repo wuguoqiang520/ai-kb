@@ -69,7 +69,8 @@ export default defineEventHandler(async (event) => {
           send(ev.type, ev)
         }
       } catch (err: any) {
-        send('error', { type: 'error', message: err.message })
+        console.error('Agent SSE stream failed:', err)
+        send('error', { type: 'error', message: '服务暂时不可用，请稍后重试' })
       } finally {
         controller.close()
       }

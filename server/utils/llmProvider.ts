@@ -84,6 +84,30 @@ export interface LLMResponse {
  * LLM 提供商类
  * 统一封装各提供商的 chat 与流式 chat 调用
  */
+// Transient upstream failures that usually succeed on retry.
+const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504])
+
+async function fetchWithRetry(url: string, init: RequestInit, maxAttempts = 3): Promise<Response> {
+  let response: Response | null = null
+  let lastError: unknown
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      response = await fetch(url, init)
+      if (response.ok || !RETRYABLE_STATUS.has(response.status)) return response
+    } catch (err) {
+      lastError = err
+      response = null
+    }
+    if (attempt < maxAttempts) {
+      await new Promise((resolve) => setTimeout(resolve, attempt * 500))
+    }
+  }
+
+  if (response) return response
+  throw lastError instanceof Error ? lastError : new Error(String(lastError))
+}
+
 export class LLMProvider {
   private config: LLMConfig
 
@@ -150,7 +174,7 @@ export class LLMProvider {
       ? `${this.config.endpoint}/chat/completions`
       : `${this.config.endpoint}/v1/chat/completions`
 
-    const response = await fetch(endpoint, {
+    const response = await fetchWithRetry(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -166,7 +190,11 @@ export class LLMProvider {
     })
 
     if (!response.ok) {
-      throw new Error(`LLM API error: ${response.status} ${response.statusText}`)
+      let detail = ''
+      try {
+        detail = (await response.text()).slice(0, 200)
+      } catch {}
+      throw new Error(`LLM API error: ${response.status} ${response.statusText}${detail ? `: ${detail}` : ''}`)
     }
 
     const data = await response.json()
@@ -259,7 +287,7 @@ export class LLMProvider {
     const systemPrompt = messages.find(m => m.role === 'system')?.content || ''
     const userMessages = messages.filter(m => m.role !== 'system')
 
-    const response = await fetch(`${this.config.endpoint}/api/chat`, {
+    const response = await fetchWithRetry(`${this.config.endpoint}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -297,7 +325,7 @@ export class LLMProvider {
     const systemPrompt = messages.find(m => m.role === 'system')?.content || ''
     const userMessages = messages.filter(m => m.role !== 'system')
 
-    const response = await fetch(`${this.config.endpoint}/api/chat`, {
+    const response = await fetchWithRetry(`${this.config.endpoint}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -351,7 +379,7 @@ export class LLMProvider {
    * 调用 OpenAI 兼容的 /v1/chat/completions 接口
    */
   private async chatOpenAI(messages: ChatMessage[]): Promise<LLMResponse> {
-    const response = await fetch(`${this.config.endpoint}/v1/chat/completions`, {
+    const response = await fetchWithRetry(`${this.config.endpoint}/v1/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -380,7 +408,7 @@ export class LLMProvider {
    * 读取 /v1/chat/completions 的 SSE 流，遇到 [DONE] 结束
    */
   private async *streamOpenAI(messages: ChatMessage[]): AsyncGenerator<string> {
-    const response = await fetch(`${this.config.endpoint}/v1/chat/completions`, {
+    const response = await fetchWithRetry(`${this.config.endpoint}/v1/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -432,7 +460,7 @@ export class LLMProvider {
    * 接口与 OpenAI 兼容，但路径为 /chat/completions（无 /v1 前缀）
    */
   private async chatTokenRhythm(messages: ChatMessage[]): Promise<LLMResponse> {
-    const response = await fetch(`${this.config.endpoint}/chat/completions`, {
+    const response = await fetchWithRetry(`${this.config.endpoint}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -461,7 +489,7 @@ export class LLMProvider {
    * SSE 流式读取，逻辑与 OpenAI 流式一致
    */
   private async *streamTokenRhythm(messages: ChatMessage[]): AsyncGenerator<string> {
-    const response = await fetch(`${this.config.endpoint}/chat/completions`, {
+    const response = await fetchWithRetry(`${this.config.endpoint}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

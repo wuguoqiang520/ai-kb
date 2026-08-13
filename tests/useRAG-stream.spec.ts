@@ -105,4 +105,38 @@ describe('useRAG 流式对话', () => {
     expect(messages.value[2].content).toBe('第二个问题')
     expect(messages.value[3].content).toBe('第二段')
   })
+
+  it('SSE error 事件只显示兜底文案，不暴露原始错误', async () => {
+    const stream = new ReadableStream({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode(
+          sseEvent('error', { type: 'error', message: 'LLM API error: 503 Service Unavailable' })
+        ))
+        controller.close()
+      }
+    })
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      body: stream
+    }))
+
+    const ok = await askAgent('测试问题')
+    expect(ok).toBe(true)
+    expect(messages.value).toHaveLength(2)
+    expect(messages.value[1].content).toContain('服务暂时')
+    expect(messages.value[1].content).not.toContain('503')
+  })
+
+  it('fetch 失败时显示兜底文案而不是原始错误', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('LLM API error: 503 Service Unavailable')))
+
+    const ok = await askAgent('测试问题')
+    expect(ok).toBe(false)
+    expect(messages.value).toHaveLength(2)
+    expect(messages.value[1].content).toContain('服务暂时')
+    expect(messages.value[1].content).not.toContain('503')
+  })
 })
